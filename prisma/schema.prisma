@@ -1,0 +1,654 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+// User model - Authentication and user management
+model User {
+  id          String   @id @default(cuid())
+  uid         String?  @unique //
+  email       String   @unique
+  password    String // Hashed password for PostgreSQL auth
+  name        String
+  role        UserRole @default(CUSTOMER)
+  phone       String?
+  address     String?
+  isActive    Boolean  @default(true)
+  permissions String[] @default([]) // Custom permissions override
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String? // Optional for customers, required for staff
+
+  @@map("users")
+}
+
+// Restaurant model - Core business entity
+model Restaurant {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  address     String
+  email       String
+  phone       String
+
+  // Coordinates (from your coordinates object)
+  latitude         Float?
+  longitude        Float?
+  formattedAddress String?
+
+  // Business settings (from your settings object)
+  currency             String  @default("USD")
+  taxRate              Decimal @default(0.08) @db.Decimal(5, 4)
+  serviceCharge        Decimal @default(0.1) @db.Decimal(5, 4)
+  orderTimeout         Int     @default(30) // minutes
+  acceptOrders         Boolean @default(true)
+  enableRemoteOrdering Boolean @default(false)
+
+  // Payment settings (from root level fields)
+  acceptedPaymentMethods String[] @default(["cash"])
+  requirePrepayment      Boolean  @default(false)
+  paymentTiming          String   @default("after") // "before", "after"
+  serviceChargeType      String   @default("percentage") // "percentage", "fixed"
+  receiptPrintSize       String   @default("standard")
+  autoCompleteOrders     Boolean  @default(false)
+
+  // ABA PayWay settings - restaurant-specific credentials
+  abaMerchantId String?
+  abaApiKey     String?
+
+  // Logo information - simplified to just URL
+  logoUrl String?
+
+  // Status and timestamps
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  users         User[]
+  categories    Category[]
+  menuItems     MenuItem[]
+  tables        Table[]
+  orders        Order[]
+  notifications RestaurantNotification?
+  customization RestaurantCustomization?
+  wifiAccess    RestaurantWifiAccess?
+  subscription  Subscription?
+
+  @@map("restaurants")
+}
+
+// Restaurant notifications (from your notifications object)
+model RestaurantNotification {
+  id                         String  @id @default(cuid())
+  
+  // Individual sound enable/disable
+  newOrderSound              Boolean @default(true)
+  orderReadySound            Boolean @default(true)
+  orderStatusSound           Boolean @default(true)
+  paymentSound               Boolean @default(true)
+  
+  // Individual volume controls (0.0 - 1.0)
+  newOrderVolume             Float   @default(0.6)
+  orderReadyVolume           Float   @default(0.8)
+  orderStatusVolume          Float   @default(0.4)
+  paymentVolume              Float   @default(0.5)
+  
+  // Individual sound file paths
+  newOrderSoundFile          String  @default("/notification-sound.mp3")
+  orderReadySoundFile        String  @default("/order-ready-sound.mp3")
+  orderStatusSoundFile       String  @default("/notification-sound.mp3")
+  paymentSoundFile           String  @default("/notification-sound.mp3")
+  
+  // Legacy settings for backward compatibility
+  soundVolume                Float   @default(0.7)
+  customSoundFile            String  @default("/notification-sound.mp3")
+  
+  enableDesktopNotifications Boolean @default(true)
+  enableEmailNotifications   Boolean @default(false)
+  emailAddress               String?
+  notificationFrequency      String  @default("immediate")
+
+  // Quiet hours (from your notifications.quietHours object)
+  quietHoursEnabled   Boolean @default(false)
+  quietHoursStartTime String? @default("22:00")
+  quietHoursEndTime   String? @default("08:00")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String     @unique
+
+  @@map("restaurant_notifications")
+}
+
+// Restaurant WiFi access control (from your wifiAccessControl object)
+model RestaurantWifiAccess {
+  id                  String   @id @default(cuid())
+  enabled             Boolean  @default(false)
+  allowedIPRanges     String[] @default([])
+  accessDeniedMessage String   @default("Please connect to our restaurant WiFi to access the menu.")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String     @unique
+
+  @@map("restaurant_wifi_access")
+}
+
+// Restaurant customization (from your customization object) - Core UI settings
+model RestaurantCustomization {
+  id                  String   @id @default(cuid())
+  restaurantName      String?
+  headerSubtitle      String?
+  headerDescription   String?
+  welcomeMessage      String?
+  categoryDescription String?
+  headerIcon          String?
+  categoryEmojis      String[] @default([])
+  searchPlaceholder   String?
+
+  // Display settings
+  showLogo     Boolean @default(true)
+  logoPosition String  @default("center") // "left", "center", "right"
+
+  // Colors
+  primaryColor        String @default("#7C3AED")
+  secondaryColor      String @default("#DB2777")
+  backgroundColor     String @default("#FAF5FF")
+  textColor           String @default("#111827")
+  accentColor         String @default("#F97316")
+  cardBackgroundColor String @default("#FFFFFF")
+  borderColor         String @default("#E5E7EB")
+  priceColor          String @default("#059669")
+  buttonColor         String @default("#4F46E5")
+  buttonHoverColor    String @default("#3730A3")
+
+  // Gradient settings
+  gradientEnabled   Boolean @default(true)
+  gradientDirection String  @default("to right")
+
+  // Typography
+  fontFamily          String @default("Inter")
+  headerFontSize      String @default("text-3xl")
+  itemNameFontSize    String @default("text-lg")
+  priceFontSize       String @default("text-lg")
+  descriptionFontSize String @default("text-sm")
+
+  // Layout
+  layout       String @default("grid") // "grid", "list"
+  itemsPerRow  Int    @default(2)
+  cardStyle    String @default("elevated") // "flat", "elevated", "outlined"
+  spacing      String @default("normal") // "compact", "normal", "spacious"
+  borderRadius String @default("rounded-lg")
+  menuStyle    String @default("professional") // "casual", "professional", "modern"
+
+  // Display options
+  showPrices       Boolean @default(true)
+  showImages       Boolean @default(true)
+  showDescriptions Boolean @default(true)
+  showDietaryTags  Boolean @default(true)
+  showCategoryTabs Boolean @default(true)
+  showSearchBar    Boolean @default(true)
+
+  // Price display
+  pricePosition  String  @default("bottom-right") // "top-left", "top-right", "bottom-left", "bottom-right"
+  priceStyle     String  @default("bold") // "normal", "bold", "italic"
+  currencySymbol String  @default("$")
+  showCurrency   Boolean @default(true)
+
+  // Image settings
+  imageStyle           String  @default("cover") // "cover", "contain", "fill"
+  imageHeight          String  @default("h-48")
+  showImagePlaceholder Boolean @default(true)
+
+  // Button settings
+  buttonStyle String @default("filled") // "filled", "outlined", "text"
+  hoverEffect String @default("scale") // "none", "scale", "shadow", "glow"
+
+  // Footer
+  showFooter      Boolean @default(true)
+  footerText      String  @default("Thank you for dining with us!")
+  showContactInfo Boolean @default(true)
+
+  // Advanced
+  customCSS        String?
+  enableAnimations Boolean @default(true)
+  darkModeSupport  Boolean @default(false)
+  interfaceStyle   String  @default("modern") // "classic", "modern", "minimal"
+  scrollingTabs    Boolean @default(true)
+  categoryIcons    Boolean @default(true)
+  popularBadges    Boolean @default(true)
+  likeButton       Boolean @default(true)
+  ratingDisplay    Boolean @default(true)
+  prepTimeDisplay  Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String     @unique
+
+  @@map("restaurant_customizations")
+}
+
+// Category model (from your categories subcollection)
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  isActive    Boolean  @default(true)
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  menuItems    MenuItem[]
+
+  @@unique([restaurantId, name])
+  @@index([restaurantId, isActive])
+  @@index([restaurantId, order])
+  @@map("categories")
+}
+
+// MenuItem model (from your menuItems subcollection)
+model MenuItem {
+  id              String   @id @default(cuid())
+  name            String
+  description     String?
+  price           Decimal  @db.Decimal(10, 2)
+  basePrice       Decimal? @db.Decimal(10, 2)
+  image           String?
+  preparationTime Int? // minutes
+
+  // Dietary information
+  isVegetarian Boolean @default(false)
+  isVegan      Boolean @default(false)
+  isGlutenFree Boolean @default(false)
+  isSpicy      Boolean @default(false)
+
+  // Status
+  isAvailable Boolean @default(true)
+  isActive    Boolean @default(true)
+  order       Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  category     Category         @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  categoryId   String
+  options      MenuItemOption[] // Optional - can be empty array
+  orderItems   OrderItem[]
+
+  @@index([restaurantId, categoryId])
+  @@index([restaurantId, isAvailable, isActive])
+  @@index([categoryId, order])
+  @@map("menu_items")
+}
+
+// MenuItemOption model (from your menuItems.options array)
+model MenuItemOption {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  type        String  @default("single_choice") // "single_choice", "multiple_choice"
+  requirement String  @default("optional") // "required", "optional"
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  menuItem   MenuItem               @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  menuItemId String
+  choices    MenuItemOptionChoice[]
+
+  @@map("menu_item_options")
+}
+
+// MenuItemOptionChoice model (from your menuItems.options.options array)
+model MenuItemOptionChoice {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  pricingType String  @default("base_price") // "base_price", "fixed_add", etc.
+  price       Decimal @db.Decimal(10, 2)
+  isDefault   Boolean @default(false)
+  isAvailable Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  option   MenuItemOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  optionId String
+
+  @@map("menu_item_option_choices")
+}
+
+// Table model (from your tables subcollection)
+model Table {
+  id          String   @id @default(cuid())
+  tableNumber String
+  capacity    Int
+  location    String?
+  qrCode      String   @unique
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  orders       Order[]
+
+  @@unique([restaurantId, tableNumber])
+  @@map("tables")
+}
+
+// Order model (from your orders subcollection) - No user login required
+model Order {
+  id                  String      @id @default(cuid())
+  tableId             String? // Optional for remote orders
+  tableNumber         String? // Optional for remote orders
+  subtotal            Decimal     @db.Decimal(10, 2)
+  tax                 Decimal     @db.Decimal(10, 2)
+  total               Decimal     @db.Decimal(10, 2)
+  specialInstructions String?
+  status              OrderStatus @default(PENDING)
+
+  // Customer info (optional, no login required)
+  customerName     String?
+  customerPhone    String?
+  customerLocation Json? // For remote orders: {address, lat, lng}
+
+  // Payment info
+  paymentStatus String?   @default("pending") // pending, paid, failed, refunded
+  paymentMethod String? // cash, card, etc.
+  paidAt        DateTime?
+  transactionId String?
+
+  // Timing
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  actualReadyTime DateTime?
+  servedTime      DateTime?
+
+  // Relations
+  restaurant   Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String
+  table        Table?               @relation(fields: [tableId], references: [id])
+  items        OrderItem[]
+  payments     PaymentTransaction[]
+
+  @@index([restaurantId, status, createdAt])
+  @@index([restaurantId, createdAt(sort: Desc)])
+  @@index([tableId, status])
+  @@index([status, createdAt])
+  @@map("orders")
+}
+
+// OrderItem model (from your orders.items array)
+model OrderItem {
+  id                  String  @id @default(cuid())
+  itemId              String // Reference to menuItem
+  name                String
+  price               Decimal @db.Decimal(10, 2)
+  quantity            Int
+  totalPrice          Decimal @db.Decimal(10, 2)
+  specialInstructions String?
+  selectedOptions     Json?   @default("[]") // Array of selected options
+
+  createdAt DateTime @default(now())
+
+  // Relations
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId  String
+  menuItem MenuItem @relation(fields: [itemId], references: [id])
+
+  @@map("order_items")
+}
+
+// Enums
+enum UserRole {
+  ADMIN
+  MANAGER
+  CASHIER
+  KITCHEN_STAFF
+  STAFF
+  CUSTOMER
+}
+
+// Subscription model for Stripe integration
+model Subscription {
+  id                   String             @id @default(cuid())
+  stripeCustomerId     String             @unique
+  stripeSubscriptionId String             @unique
+  stripePriceId        String
+  status               SubscriptionStatus @default(ACTIVE)
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  cancelAtPeriodEnd    Boolean            @default(false)
+  canceledAt           DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+
+  // Billing
+  amount        Decimal @db.Decimal(10, 2) // $10.00
+  currency      String  @default("usd")
+  interval      String  @default("month") // month, year
+  intervalCount Int     @default(1)
+
+  // Metadata
+  planName        String  @default("MenuBox Pro")
+  planDescription String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurantId String     @unique
+  invoices     Invoice[]
+
+  @@map("subscriptions")
+}
+
+// Invoice model for billing history
+model Invoice {
+  id               String        @id @default(cuid())
+  stripeInvoiceId  String        @unique
+  stripeCustomerId String
+  amount           Decimal       @db.Decimal(10, 2)
+  currency         String        @default("usd")
+  status           InvoiceStatus @default(DRAFT)
+
+  // Billing details
+  subtotal Decimal  @db.Decimal(10, 2)
+  tax      Decimal? @db.Decimal(10, 2)
+  total    Decimal  @db.Decimal(10, 2)
+
+  // Payment
+  paid          Boolean   @default(false)
+  paidAt        DateTime?
+  paymentMethod String? // card, bank_transfer, etc.
+
+  // Periods
+  periodStart DateTime
+  periodEnd   DateTime
+
+  // URLs
+  hostedInvoiceUrl String?
+  invoicePdf       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  subscriptionId String
+
+  @@map("invoices")
+}
+
+// Payment method model
+model PaymentMethod {
+  id                    String @id @default(cuid())
+  stripePaymentMethodId String @unique
+  stripeCustomerId      String
+  type                  String // card, bank_account, etc.
+
+  // Card details (if type is card)
+  cardBrand    String? // visa, mastercard, etc.
+  cardLast4    String?
+  cardExpMonth Int?
+  cardExpYear  Int?
+
+  // Bank details (if type is bank_account)
+  bankName  String?
+  bankLast4 String?
+
+  isDefault Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("payment_methods")
+}
+
+// Payment Transaction model for ABA PayWay and other payment gateways
+model PaymentTransaction {
+  id            String  @id // Transaction ID from payment gateway
+  orderId       String
+  restaurantId  String
+  amount        Decimal @db.Decimal(10, 2)
+  currency      String  @default("USD")
+  paymentMethod String // ABA_PAYWAY, STRIPE, CASH, CARD, etc.
+  status        String  @default("PENDING") // PENDING, COMPLETED, FAILED, CANCELLED
+
+  // Basic payment info
+  paymentUrl String?
+  qrCode     String?
+  deepLink   String?
+
+  // ABA PayWay comprehensive transaction details
+  paymentStatusCode Int? // 0=APPROVED, 2=PENDING, 3=DECLINED, 4=REFUNDED, 7=CANCELLED
+  originalAmount    Decimal? @db.Decimal(10, 2)
+  originalCurrency  String?
+  paymentAmount     Decimal? @db.Decimal(10, 2)
+  paymentCurrency   String?
+  totalAmount       Decimal? @db.Decimal(10, 2)
+  refundAmount      Decimal? @db.Decimal(10, 2)
+  discountAmount    Decimal? @db.Decimal(10, 2)
+  approvalCode      String? // ABA approval code (apv)
+  transactionDate   String? // Transaction date from payment gateway
+
+  // Customer information from payment gateway
+  customerFirstName String?
+  customerLastName  String?
+  customerEmail     String?
+  customerPhone     String?
+
+  // Bank and payment details
+  bankRef      String? // Bank reference number
+  paymentType  String? // ABA Pay, KHQR, VISA, MC, etc.
+  payerAccount String? // Masked account/card number
+  bankName     String? // Bank name
+  cardSource   String? // ONUS, OFFUS_DOMESTIC, OFFUS_INTERNATIONAL
+
+  // Transaction operations history (JSON)
+  transactionOperations String? // JSON array of transaction operations
+
+  // Timestamps
+  expiresAt DateTime?
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  // Additional data
+  callbackData String? // JSON string of callback data
+  detailsData  String? // JSON string of comprehensive transaction details
+
+  // Relations
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@map("payment_transactions")
+}
+
+// ABA QR Transactions model for cashier payments
+model AbaTransaction {
+  id            String  @id @default(cuid())
+  transactionId String  @unique // ABA transaction ID
+  restaurantId  String
+  amount        Decimal @db.Decimal(10, 2)
+  currency      String  @default("USD")
+  status        String  @default("PENDING") // PENDING, COMPLETED, FAILED, EXPIRED
+  description   String?
+
+  // Customer information
+  customerInfo String? // JSON string of customer details
+
+  // ABA PayWay data
+  qrData       String? // JSON string of QR response data
+  approvalCode String? // ABA approval code
+  callbackData String? // JSON string of callback data
+
+  // Timestamps
+  expiresAt DateTime?
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("aba_transactions")
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  SERVED
+  PAID
+  COMPLETED
+  CANCELLED
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELED
+  INCOMPLETE
+  INCOMPLETE_EXPIRED
+  PAST_DUE
+  TRIALING
+  UNPAID
+}
+
+enum InvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  UNCOLLECTIBLE
+  VOID
+}
